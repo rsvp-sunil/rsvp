@@ -307,11 +307,12 @@ const MODULES = [
   ['requests', 'Requests'], ['wa', 'WhatsApp'], ['users', 'Users'], ['master', 'Master data'], ['notify', 'Notifications']
 ];
 const ROLES = {
-  'Admin':              { access: ['overview','guests','stay','transport','requests','wa','users','master','notify'], edit: true },
-  'Accommodation team': { access: ['overview','stay','requests','wa'], edit: true },
-  'Transport team':     { access: ['overview','transport','requests','wa'], edit: true },
-  'Hospitality team':   { access: ['overview','guests','requests','wa'], edit: true },
-  'Viewer':             { access: ['overview','guests'], edit: false }
+  'Admin':               { access: ['overview','guests','stay','transport','requests','wa','users','master','notify'], editAccess: ['overview','guests','stay','transport','requests','wa','users','master','notify'] },
+  'Transport Admin':     { access: ['overview','transport','requests','wa'], editAccess: ['transport','requests','wa'], team: 'transport' },
+  'Accommodation Admin': { access: ['overview','stay','requests','wa'], editAccess: ['stay','requests','wa'], team: 'stay' },
+  'Hospitality Admin':   { access: ['overview','guests','requests','wa'], editAccess: ['guests','requests','wa'], team: 'hosp' },
+  'Services Admin':      { access: ['overview','guests','stay','transport','requests','wa'], editAccess: ['requests','wa'] },
+  'Viewer':              { access: ['overview','guests'], editAccess: [] }
 };
 
 
@@ -357,7 +358,7 @@ let ME = null, TAB = 'overview', TOKEN = '', LOADED = false;
 const DB = { waSent: {}, outbox: [], guests: [], users: [], hotels: [], vehicleTypes: [], fleet: [], teamContacts: { stay: [], transport: [], hosp: [] }, stay: {}, trips: {}, requests: [], notify: {}, log: [], quota: null, sheetUrl: '', generated: '' };
 const UI = { mSub: 'hotels', gFilter: 'all', gQuery: '', tDate: 'all', tType: 'all', rFilter: 'open', drawer: null };
 const can = m => ME && ME.access.includes(m);
-const canEdit = () => ME && ME.edit;
+const canEdit = m => !!ME && (ME.editAccess || (ME.edit ? ME.access : [])).includes(m || TAB);
 const dis = () => canEdit() ? '' : ' disabled';
 
 function renderOrg() {
@@ -441,8 +442,7 @@ const yesGuests = () => DB.guests.filter(g => g.attending === 'Yes');
 const sum = a => a.reduce((t, g) => t + partySize(g), 0);
 function visibleRequests() {
   if (!ME) return [];
-  if (ME.role === 'Admin' || ME.role === 'Viewer') return DB.requests;
-  const team = Object.keys(TEAMS).find(k => TEAMS[k] === ME.role);
+  const team = (ROLES[ME.role] || {}).team;
   return team ? DB.requests.filter(r => r.team === team) : DB.requests;
 }
 
@@ -527,7 +527,7 @@ function openGuest(mobile) {
     '<div class="req acts" style="padding:0;margin:12px 0 16px">' + contactBtns(g, 'Hello ' + g.name.split(' ')[0] + ', ') + '</div>' +
     '<div class="summary">' + rows.map(r => '<div class="row"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span></div>').join('') + '</div>' +
     '<p class="sm">First submitted ' + esc(g.created) + ' · last updated ' + esc(g.updated) + '</p>' +
-    (ME && ME.role === 'Admin' && canEdit() ? '<div id="delBox" style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line)"><button type="button" class="sbtn" id="delGuest" style="color:var(--bad);border-color:var(--bad)">' + ICON.x + 'Delete this guest</button></div>' : '') +
+    (ME && ME.role === 'Admin' && canEdit('guests') ? '<div id="delBox" style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line)"><button type="button" class="sbtn" id="delGuest" style="color:var(--bad);border-color:var(--bad)">' + ICON.x + 'Delete this guest</button></div>' : '') +
     '</aside></div>';
   const close = () => { root.innerHTML = ''; };
   $('#dClose').addEventListener('click', close); $('#dClose').focus();
@@ -1069,7 +1069,7 @@ function tRequests(el) {
   const vis = visibleRequests();
   const RF = [['open', 'Open', r => r.status === 'New' || r.status === 'In progress'], ['New', 'New', r => r.status === 'New'], ['done', 'Closed', r => r.status === 'Confirmed to guest' || r.status === 'Not possible'], ['all', 'All', () => true]];
   const list = vis.filter(RF.find(f => f[0] === UI.rFilter)[2]).sort((a, b) => b.created.localeCompare(a.created));
-  const scope = ME.role === 'Admin' || ME.role === 'Viewer' ? 'All teams' : ME.role;
+  const scope = (ROLES[ME.role] || {}).team ? TEAMS[ROLES[ME.role].team] + ' requests' : 'All teams';
   el.innerHTML = '<div class="o-h"><div><h2>Guest notes &amp; requests</h2><p>' + esc(scope) + ' · guest requests are routed to the right team automatically, and can be reassigned</p></div></div>' +
     '<div class="info"><b>Guest-facing promise:</b> guests are told their request will be reviewed and confirmed by the team. Please update the status and contact the guest. Nothing is confirmed until you do.</div>' +
     '<div class="tools"><div class="chips" role="group" aria-label="Filter">' + RF.map(f => '<button type="button" class="chip" data-rf="' + f[0] + '" aria-pressed="' + (UI.rFilter === f[0]) + '">' + f[1] + '<span class="n">' + vis.filter(f[2]).length + '</span></button>').join('') + '</div></div>' +
@@ -1093,18 +1093,17 @@ function tRequests(el) {
 /* ---------- Users ---------- */
 function tUsers(el) {
   el.innerHTML = '<div class="o-h"><div><h2>Users &amp; access</h2><p>Who can sign in, and what each person can see and edit</p></div><button type="button" class="sbtn primary" id="addUser">+ Add user</button></div>' +
-    '<div class="tablebox"><table style="min-width:860px"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Can access</th><th>Edit</th><th>Status</th><th></th></tr></thead><tbody>' +
+    '<div class="tablebox"><table style="min-width:860px"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Sections (✎ = can edit, 👁 = view only)</th><th>Status</th><th></th></tr></thead><tbody>' +
     DB.users.map(u => '<tr><td><b>' + esc(u.name) + '</b>' + (u.phone ? '<div class="sm">' + fmtPhone(u.phone) + '</div>' : '') + '</td><td>' + esc(u.email) + '</td><td>' + esc(u.role) + '</td>' +
-      '<td>' + u.access.map(a => '<span class="tag plain" style="margin:0 4px 4px 0">' + MODULES.find(m => m[0] === a)[1] + '</span>').join('') + '</td>' +
-      '<td>' + (u.edit ? 'Yes' : 'View only') + '</td><td>' + (u.active ? '<span class="tag ok">Active</span>' : '<span class="tag bad">Disabled</span>') + '</td>' +
+      '<td>' + u.access.map(a => { const ed = (u.editAccess || (u.edit ? u.access : [])).includes(a); return '<span class="tag ' + (ed ? 'ok' : 'plain') + '" style="margin:0 4px 4px 0">' + (ed ? '✎ ' : '👁 ') + MODULES.find(m => m[0] === a)[1] + '</span>'; }).join('') + '</td><td>' + (u.active ? '<span class="tag ok">Active</span>' : '<span class="tag bad">Disabled</span>') + '</td>' +
       '<td><button type="button" class="sbtn" data-eu="' + u.id + '">Edit</button></td></tr>').join('') + '</tbody></table></div>' +
-    '<section class="card panel" style="margin-top:18px" aria-labelledby="r-h"><h3 id="r-h">Role presets</h3><p class="sm" style="margin:0 0 10px">Choosing a role pre-ticks these sections. You can then adjust access per person.</p>' +
-    Object.keys(ROLES).map(r => '<div class="todo"><b>' + r + '</b><span>' + ROLES[r].access.map(a => '<span class="tag plain" style="margin-left:4px">' + MODULES.find(m => m[0] === a)[1] + '</span>').join('') + (ROLES[r].edit ? '' : ' <span class="tag warn">view only</span>') + '</span></div>').join('') + '</section>';
+    '<section class="card panel" style="margin-top:18px" aria-labelledby="r-h"><h3 id="r-h">Role presets</h3><p class="sm" style="margin:0 0 10px">Choosing a role pre-ticks these sections. You can then tick View or Edit for each section, per person. A person sees only the sections ticked for them.</p>' +
+    Object.keys(ROLES).map(r => '<div class="todo"><b>' + r + '</b><span>' + ROLES[r].access.map(a => { const ed = ROLES[r].editAccess.includes(a); return '<span class="tag ' + (ed ? 'ok' : 'plain') + '" style="margin-left:4px">' + (ed ? '✎ ' : '👁 ') + MODULES.find(m => m[0] === a)[1] + '</span>'; }).join('') + '</span></div>').join('') + '</section>';
   $('#addUser').addEventListener('click', () => userForm(null));
   $$('[data-eu]', el).forEach(b => b.addEventListener('click', () => userForm(DB.users.find(u => u.id === b.dataset.eu))));
 }
 function userForm(u) {
-  const isNew = !u; u = u || { id: '', name:'', email:'', phone:'', role:'Transport team', access: ROLES['Transport team'].access.slice(), edit:true, active:true };
+  const isNew = !u; u = u || { id: '', name:'', email:'', phone:'', role:'Transport Admin', access: ROLES['Transport Admin'].access.slice(), editAccess: ROLES['Transport Admin'].editAccess.slice(), edit:true, active:true };
   const root = $('#modalRoot');
   root.innerHTML = '<div class="modal-bg" id="uBg"><form class="modal wide" role="dialog" aria-modal="true" aria-labelledby="uf-t" id="uForm" style="text-align:left">' +
     '<h3 id="uf-t">' + (isNew ? 'Add user' : 'Edit user') + '</h3>' +
@@ -1114,23 +1113,28 @@ function userForm(u) {
     '<div><label for="uR">Role</label><select id="uR">' + Object.keys(ROLES).map(r => '<option' + (r === u.role ? ' selected' : '') + '>' + r + '</option>').join('') + '</select></div>' +
     '<div><label for="uPw">' + (isNew ? 'Temporary password' : 'Reset password (optional)') + '</label><input type="text" id="uPw" ' + (isNew ? 'required' : '') + ' placeholder="' + (isNew ? 'They can change it later' : 'Leave blank to keep') + '"></div>' +
     '<div><label for="uA">Status</label><select id="uA"><option value="1"' + (u.active ? ' selected' : '') + '>Active</option><option value="0"' + (u.active ? '' : ' selected') + '>Disabled</option></select></div></div>' +
-    '<fieldset style="border:1px solid var(--line);border-radius:12px;margin:14px 0 0;padding:10px 14px"><legend class="sm" style="padding:0 6px">Can access</legend><div class="perm" id="uAcc">' +
-    MODULES.map(m => '<label><input type="checkbox" value="' + m[0] + '"' + (u.access.includes(m[0]) ? ' checked' : '') + '>' + m[1] + '</label>').join('') + '</div>' +
-    '<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" id="uEd" style="width:18px;height:18px;accent-color:var(--maroon)"' + (u.edit ? ' checked' : '') + '>Can edit (unticked = view only)</label></fieldset>' +
+    '<fieldset style="border:1px solid var(--line);border-radius:12px;margin:14px 0 0;padding:10px 14px"><legend class="sm" style="padding:0 6px">Sections this person can see and change</legend>' +
+    '<table id="uAcc" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="text-align:left;padding:6px 4px">Section</th><th style="width:80px;padding:6px 4px">View</th><th style="width:80px;padding:6px 4px">Edit</th></tr></thead><tbody>' +
+    MODULES.map(m => { const ed = (u.editAccess || (u.edit ? u.access : [])).includes(m[0]); return '<tr style="border-top:1px solid var(--line)"><td style="padding:8px 4px;vertical-align:middle">' + m[1] + '</td>' +
+      '<td style="text-align:center;vertical-align:middle"><input type="checkbox" data-pv="' + m[0] + '" aria-label="View ' + m[1] + '"' + (u.access.includes(m[0]) ? ' checked' : '') + ' style="width:20px;height:20px;min-height:0;padding:0;margin:0;accent-color:var(--maroon)"></td>' +
+      '<td style="text-align:center;vertical-align:middle"><input type="checkbox" data-pe="' + m[0] + '" aria-label="Edit ' + m[1] + '"' + (ed ? ' checked' : '') + ' style="width:20px;height:20px;min-height:0;padding:0;margin:0;accent-color:var(--maroon)"></td></tr>'; }).join('') +
+    '</tbody></table><p class="sm" style="margin:8px 0 0">Edit includes View. Sections left unticked are hidden for this person.</p></fieldset>' +
     '<div class="err" id="uErr" role="alert" style="margin:12px 0 0"></div>' +
     '<div class="actions"><button type="button" class="btn ghost" id="uCancel">Cancel</button><button type="submit" class="btn primary">' + (isNew ? 'Add user' : 'Save changes') + '</button></div>' +
     '<p class="sm" style="margin:10px 0 0">When the app is live, new users get a sign-in email with the link and their temporary password.</p></form></div>';
   $('#uN').focus();
-  $('#uR').addEventListener('change', e => { const r = ROLES[e.target.value]; $$('#uAcc input').forEach(c => c.checked = r.access.includes(c.value)); $('#uEd').checked = r.edit; });
+  $('#uR').addEventListener('change', e => { const r = ROLES[e.target.value]; $$('[data-pv]').forEach(c => c.checked = r.access.includes(c.dataset.pv)); $$('[data-pe]').forEach(c => c.checked = r.editAccess.includes(c.dataset.pe)); });
+  $$('[data-pe]').forEach(c => c.addEventListener('change', () => { if (c.checked) $('[data-pv="' + c.dataset.pe + '"]').checked = true; }));
+  $$('[data-pv]').forEach(c => c.addEventListener('change', () => { if (!c.checked) $('[data-pe="' + c.dataset.pv + '"]').checked = false; }));
   $('#uCancel').addEventListener('click', () => root.innerHTML = '');
   $('#uForm').addEventListener('submit', e => {
     e.preventDefault();
-    const acc = $$('#uAcc input').filter(c => c.checked).map(c => c.value);
+    const acc = $$('[data-pv]').filter(c => c.checked).map(c => c.dataset.pv), edAcc = $$('[data-pe]').filter(c => c.checked && acc.includes(c.dataset.pe)).map(c => c.dataset.pe);
     const email = $('#uE').value.trim().toLowerCase();
     if (!acc.length) { const er = $('#uErr'); er.textContent = 'Tick at least one section.'; er.classList.add('show'); return; }
     if (DB.users.some(x => x.email.toLowerCase() === email && x.id !== u.id)) { const er = $('#uErr'); er.textContent = 'A user with this email already exists.'; er.classList.add('show'); return; }
     if (u.id === ME.id && (!acc.includes('users') || $('#uA').value === '0')) { const er = $('#uErr'); er.textContent = 'You can’t remove your own access to Users or disable yourself.'; er.classList.add('show'); return; }
-    const payload = { id: isNew ? '' : u.id, name: $('#uN').value.trim(), email, phone: digits($('#uP').value), role: $('#uR').value, access: MODULES.map(m => m[0]).filter(m => acc.includes(m)), edit: $('#uEd').checked, active: $('#uA').value === '1' };
+    const payload = { id: isNew ? '' : u.id, name: $('#uN').value.trim(), email, phone: digits($('#uP').value), role: $('#uR').value, access: MODULES.map(m => m[0]).filter(m => acc.includes(m)), editAccess: MODULES.map(m => m[0]).filter(m => edAcc.includes(m)), edit: edAcc.length > 0, active: $('#uA').value === '1' };
     const sb = $('#uForm [type=submit]'); sb.disabled = true;
     call('saveUser', TOKEN, payload, $('#uPw').value).then(list => { DB.users = list; root.innerHTML = ''; toast(isNew ? 'User added' + ' – sign-in details emailed' : 'Changes saved'); renderOrg(); })
       .catch(err => { sb.disabled = false; const er = $('#uErr'); er.textContent = err.message; er.classList.add('show'); });
@@ -1265,7 +1269,7 @@ function summaryRows(g, withNotes) {
   }
   return rows;
 }
-function teamEmails(team) { const c = (DB.teamContacts[team] || []).map(x => x.email).filter(Boolean); return c.join(', ') || DB.users.filter(u => u.active && u.role === TEAMS[team]).map(u => u.email).join(', ') || DB.notify.adminEmails; }
+function teamEmails(team) { const c = (DB.teamContacts[team] || []).map(x => x.email).filter(Boolean); return c.join(', ') || DB.users.filter(u => u.active && (ROLES[u.role] || {}).team === team).map(u => u.email).join(', ') || DB.notify.adminEmails; }
 function teamLead(team) { return (DB.teamContacts[team] || []).find(x => x.phone) || EVENT.contacts[0]; }
 function helpLine(team) { const c = teamLead(team); return 'For help, call ' + c.name + ' on ' + fmtPhone(c.phone) + '.'; }
 function teamCard(team) { const cs = DB.teamContacts[team] || []; return '<div class="sm" style="margin:2px 0 0">' + (cs.length ? cs.map(c => esc(c.name) + (c.phone ? ' · <a href="tel:+91' + digits(c.phone) + '">' + fmtPhone(c.phone) + '</a>' : '') + (c.email ? ' · <a href="mailto:' + esc(c.email) + '">' + esc(c.email) + '</a>' : '')).join('<br>') : 'No team contact set' + (can('master') ? ' — add one in Master data' : '')) + '</div>'; }
