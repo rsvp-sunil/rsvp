@@ -496,7 +496,7 @@ const EVENT = Object.assign({ name: 'Siddharth Reception VIP Management' }, CONF
 let POINTS = CONFIG.points;
 const FRAME_IMG = '/frame.webp';
 let HELP_WA = (CONFIG.wa || [])[0] || '';
-const RELATIONS = ['Spouse', 'Child', 'Parent', 'Sibling', 'Relative', 'Friend', 'Colleague', 'Other'];
+const RELATIONS = ['Spouse', 'Son', 'Daughter', 'Grandson', 'Granddaughter', 'Parent', 'Sibling', 'Relative', 'Friend', 'Colleague', 'Other'];
 const TEAMS = { stay: 'Accommodation team', transport: 'Transport team', hosp: 'Hospitality team' };
 const MODULES = [
   ['overview', 'Overview'], ['guests', 'Guests'], ['stay', 'Accommodation'], ['transport', 'Transport'],
@@ -629,7 +629,7 @@ function fill() { legacy(s); setModeDefaults(); renderComps(); sync(); }
 function renderComps() {
   $('#comps').innerHTML = s.companions.map((c, i) =>
     '<div class="comp"><input type="text" aria-label="Guest ' + (i + 1) + ' name" placeholder="Guest ' + (i + 1) + ' name" data-ci="' + i + '" data-ck="name" value="' + esc(c.name) + '">' +
-    '<select aria-label="Guest ' + (i + 1) + ' relation" data-ci="' + i + '" data-ck="relation"><option value="">Relation</option>' + RELATIONS.map(r => '<option' + (r === c.relation ? ' selected' : '') + '>' + r + '</option>').join('') + '</select>' +
+    '<select aria-label="Guest ' + (i + 1) + ' relation" data-ci="' + i + '" data-ck="relation"><option value="">Relation</option>' + (c.relation && RELATIONS.indexOf(c.relation) < 0 ? [c.relation] : []).concat(RELATIONS).map(r => '<option' + (r === c.relation ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select>' +
     '<button type="button" class="icon-btn" aria-label="Remove guest ' + (i + 1) + '" data-rm="' + i + '">' + ICON.x + '</button></div>').join('');
   updatePartySize();
 }
