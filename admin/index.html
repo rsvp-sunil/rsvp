@@ -555,9 +555,21 @@ function contactBtns(g, msg) {
     (g.email ? '<a class="sbtn" href="mailto:' + esc(g.email) + '">' + ICON.mail + 'Email</a>' : '');
 }
 function downloadCsv() {
-  const cols = ['name','mobile','email','attending','partySize','companions','arrMode','arrival','depMode','departure','accommodation','checkIn','checkInTime','checkOut','checkOutTime','nights','nightsNeeded','nightsWhy','rooms','hotel','roomNos','stayStatus','pickup','drop','requests','info','updated'];
-  const rows = DB.guests.map(g => ({ name:g.name, mobile:g.mobile, email:g.email, attending:g.attending, partySize:partySize(g), companions:(g.companions||[]).map(c=>c.name+(c.relation?' ('+c.relation+')':'')).join('; '), arrMode:legacy(g).arrMode, depMode:g.depMode, arrival:[g.arrNum,pointName(g,'arrPoint'),g.arrDate,g.arrTime].filter(Boolean).join(' '), departure:[g.depNum,pointName(g,'depPoint'),g.depDate,g.depTime].filter(Boolean).join(' '), roadFrom:g.roadFrom, vehicleNo:g.vehicleNo, accommodation:g.accommodation, checkIn:g.checkIn, checkInTime:fmtTime(g.checkInTime), checkOut:g.checkOut, checkOutTime:fmtTime(g.checkOutTime), nights:g.accommodation==='Yes'?roomNights(g).std:'', nightsNeeded:g.accommodation==='Yes'?roomNights(g).need:'', nightsWhy:g.accommodation==='Yes'?roomNights(g).why.join('; '):'', rooms:g.accommodation==='Yes'?g.rooms:'', hotel:g.accommodation==='Yes'?stayFor(g).hotel:'', roomNos:g.accommodation==='Yes'?stayFor(g).roomNos:'', stayStatus:g.accommodation==='Yes'?stayFor(g).status:'', pickup:g.pickup, drop:g.drop, requests:g.requests, info:g.info, updated:g.updated }));
-  const csv = '﻿' + [cols.join(',')].concat(rows.map(r => cols.map(c => '"' + String(r[c] == null ? '' : r[c]).replace(/"/g, '""') + '"').join(','))).join('\r\n');
+  /* column key, heading */
+  const cols = [['sl','SI NO'],['name','NAME'],['mobile','MOBILE'],['email','EMAIL'],['attending','ATTENDING'],['partySize','PARTY SIZE'],['companions','COMPANIONS'],
+    ['arrMode','ARRMODE'],['arrival','ARRIVAL'],['arrDate','ARRIVAL DATE'],['arrTime','ARRIVAL TIME'],
+    ['depMode','DEPMODE'],['departure','DEPARTURE'],['depDate','DEPARTURE DATE'],['depTime','DEPARTURE TIME'],
+    ['accommodation','ACCOMMODATION'],['checkIn','CHECKIN'],['checkInTime','CHECKIN TIME'],['checkOut','CHECKOUT'],['checkOutTime','CHECKOUT TIME'],
+    ['nights','NIGHTS'],['nightsNeeded','NIGHTS NEEDED'],['nightsWhy','WHY EXTRA NIGHTS'],['rooms','ROOMS'],['hotel','HOTEL'],['roomNos','ROOM NO'],['stayStatus','STAY STATUS'],
+    ['pickup','PICKUP'],['drop','DROP'],['requests','REQUESTS'],['info','INFO'],['updated','UPDATED']];
+  const rows = DB.guests.map((g, i) => { const acc = g.accommodation === 'Yes'; return { sl: i + 1, name:g.name, mobile:g.mobile, email:g.email, attending:g.attending, partySize:partySize(g),
+    companions:(g.companions||[]).map(c=>c.name+(c.relation?' ('+c.relation+')':'')).join('; '),
+    arrMode:legacy(g).arrMode, arrival:[g.arrNum,pointName(g,'arrPoint')].filter(Boolean).join(' '), arrDate:g.arrDate ? fmtDate(g.arrDate) : '', arrTime:g.arrTime ? fmtTime(g.arrTime) : '',
+    depMode:g.depMode, departure:[g.depNum,pointName(g,'depPoint')].filter(Boolean).join(' '), depDate:g.depDate ? fmtDate(g.depDate) : '', depTime:g.depTime ? fmtTime(g.depTime) : '',
+    accommodation:g.accommodation, checkIn:acc && g.checkIn ? fmtDate(g.checkIn) : '', checkInTime:acc ? fmtTime(g.checkInTime) : '', checkOut:acc && g.checkOut ? fmtDate(g.checkOut) : '', checkOutTime:acc ? fmtTime(g.checkOutTime) : '',
+    nights:acc?roomNights(g).std:'', nightsNeeded:acc?roomNights(g).need:'', nightsWhy:acc?roomNights(g).why.join('; '):'', rooms:acc?g.rooms:'', hotel:acc?stayFor(g).hotel:'', roomNos:acc?stayFor(g).roomNos:'', stayStatus:acc?stayFor(g).status:'',
+    pickup:g.pickup, drop:g.drop, requests:g.requests, info:g.info, updated:g.updated }; });
+  const csv = '﻿' + [cols.map(c => c[1]).join(',')].concat(rows.map(r => cols.map(c => '"' + String(r[c[0]] == null ? '' : r[c[0]]).replace(/"/g, '""') + '"').join(','))).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'Siddharth-Reception-RSVPs.csv'; a.click();
 }
 
